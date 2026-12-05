@@ -27,6 +27,7 @@ material.json
 ```json
 {
   "version": 22,
+  "format_version_iteration": 3,
   "name": "RenderChunk",
   "parent": "",
   "buffers": ["LightMapTexture", "MatTexture", "SeasonsTexture"],
@@ -55,15 +56,16 @@ material.json
 }
 ```
 
-| Property                                             | Description               | Allowed values or types                                  |
-| ---------------------------------------------------- | ------------------------- | -------------------------------------------------------- |
-| `version`                                            | Material format version   | integer, see [supported versions](supported_versions.md) |
-| `name`                                               | Material name             | string                                                   |
-| `parent`                                             | Parent material name      | string                                                   |
-| `buffers`                                            | List of buffer names      | list of strings                                          |
-| `uniforms`                                           | List of uniform names     | list of strings                                          |
-| [`uniform_overrides`](material.md#uniform_overrides) | List of uniform overrides | dictionary of strings                                    |
-| `passes`                                             | List of pass names        | list of strings                                          |
+| Property                                             | Description                                                                                         | Allowed values or types                                  |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `version`                                            | Material format version                                                                             | integer, see [supported versions](supported_versions.md) |
+| `format_version_iteration`                           | Format version iteration. For detailed explanation, see [supported versions](supported_versions.md) | integer                                                  |
+| `name`                                               | Material name                                                                                       | string                                                   |
+| `parent`                                             | Parent material name                                                                                | string                                                   |
+| `buffers`                                            | List of buffer names                                                                                | list of strings                                          |
+| `uniforms`                                           | List of uniform names                                                                               | list of strings                                          |
+| [`uniform_overrides`](material.md#uniform_overrides) | List of uniform overrides                                                                           | dictionary of strings                                    |
+| `passes`                                             | List of pass names                                                                                  | list of strings                                          |
 
 ### uniform_overrides
 

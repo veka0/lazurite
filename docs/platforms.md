@@ -10,6 +10,7 @@
 | `Direct3D_XBX`  | Xbox X      |                                                                         |
 | `GLSL_120`      | ?           |                                                                         |
 | `GLSL_430`      | ?           |                                                                         |
+| `ESSL_100`      | Android     | Removed in 1.21.30.21                                                   |
 | `ESSL_300`      | Android     | Removed in `.material.bin` [format version](supported_versions.md) `25` |
 | `ESSL_310`      | Android     |                                                                         |
 | `ESSL_320`      | Android     | Added in 1.26.60.28                                                     |

@@ -31,14 +31,15 @@ Here is a cheatsheet of what each command does
 ## unpack
 
 ```sh
-lazurite unpack [MATERIALS ...] [--sort-flags] [--skip-shaders] [-o OUTPUT]
+lazurite unpack [MATERIALS ...] [--sort-flags] [--skip-shaders] [-fi FORMAT_ITERATION] [-o OUTPUT]
 ```
 
-| Argument         | Description                                     | Default           |
-| ---------------- | ----------------------------------------------- | ----------------- |
-| `--sort-flags`   | Sorts variants and flags alphabeticaly          |                   |
-| `--skip-shaders` | Don't unpack compiled shaders                   |                   |
-| `-o` `--output`  | Output folder, where materials will be unpacked | current directory |
+| Argument                   | Description                                                                                      | Default                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
+| `--sort-flags`             | Sorts variants and flags alphabeticaly                                                           |                          |
+| `--skip-shaders`           | Don't unpack compiled shaders                                                                    |                          |
+| `-o` `--output`            | Output folder, where materials will be unpacked                                                  | current directory        |
+| `-fi` `--format-iteration` | Format version iteration of the input materials. See [supported versions](supported_versions.md) | automatically determined |
 
 !!!warning
 
@@ -53,7 +54,7 @@ material format.
 Example usage
 
 ```sh
-lazurite unpack Actor.bin folderWithMaterials/ RenderChunk.bin --sort-flags -o outputFolder/
+lazurite unpack Actor.bin folderWithMaterials/ RenderChunk.bin --sort-flags -fi 2 -o outputFolder/
 ```
 
 This command will unpack `Actor.bin`, `RenderChunk.bin` and all materials in `folderWithMaterials/` into the `outputFolder/` while sorting their variants and flags.
@@ -88,12 +89,13 @@ This command will pack `Actor` and `RenderChunk` materials as well as all materi
 ## label
 
 ```sh
-lazurite label [MATERIALS ...] [-o OUTPUT]
+lazurite label [MATERIALS ...] [-fi FORMAT_ITERATION] [-o OUTPUT]
 ```
 
-| Argument        | Description                                                    | Default           |
-| --------------- | -------------------------------------------------------------- | ----------------- |
-| `-o` `--output` | Output folder, where labeled material bin files will be stored | current directory |
+| Argument                   | Description                                                                                      | Default                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
+| `-o` `--output`            | Output folder, where labeled material bin files will be stored                                   | current directory        |
+| `-fi` `--format-iteration` | Format version iteration of the input materials. See [supported versions](supported_versions.md) | automatically determined |
 
 Adds a comment with debug information at the top of shader programs. It's added to
 every plain text shader (ESSL, GLSL, Metal) inside of `material.bin` file. Here is an example of what it looks like:
@@ -120,7 +122,7 @@ As an input, you can specify multiple `material.bin` files or folders with them.
 Example usage
 
 ```sh
-lazurite label RenderChunk.material.bin folderWithMaterials/ -o outputFolder/
+lazurite label RenderChunk.material.bin folderWithMaterials/ -fi 2 -o outputFolder/
 ```
 
 This command will label `RenderChunk.material.bin` and all materials from `folderWithMaterials/` and save them
@@ -129,12 +131,13 @@ as `material.bin` files in the `outputFolder/`.
 ## clear
 
 ```sh
-lazurite clear [MATERIALS ...] [-o OUTPUT]
+lazurite clear [MATERIALS ...] [-fi FORMAT_ITERATION] [-o OUTPUT]
 ```
 
-| Argument        | Description                                                    | Default           |
-| --------------- | -------------------------------------------------------------- | ----------------- |
-| `-o` `--output` | Output folder, where cleared material bin files will be stored | current directory |
+| Argument                   | Description                                                                                      | Default                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
+| `-o` `--output`            | Output folder, where cleared material bin files will be stored                                   | current directory        |
+| `-fi` `--format-iteration` | Format version iteration of the input materials. See [supported versions](supported_versions.md) | automatically determined |
 
 Wipes all compiled shaders, while removing encryption. This command can be useful when you need a light-weight
 merge source or when you want to compile RTX shader that shouldn't be encrypted.
@@ -143,45 +146,51 @@ Note that if you unpack resulting material, its compiled shader files will be em
 Example usage
 
 ```sh
-lazurite clear RTXStub.material.bin -o outputFolder/
+lazurite clear RTXStub.material.bin -fi 2 -o outputFolder/
 ```
 
 ## convert
 
 ```sh
-lazurite convert [MATERIALS ...] [-v VERSION] [-o OUTPUT]
+lazurite convert [MATERIALS ...] [-v VERSION] [-fi FORMAT_ITERATION] [-o OUTPUT]
 ```
 
-| Argument         | Description                                                                   | Default                  |
-| ---------------- | ----------------------------------------------------------------------------- | ------------------------ |
-| `-v` `--version` | Version number to convert to. See [supported versions](supported_versions.md) | latest available version |
-| `-o` `--output`  | Output folder, where converted material bin files will be stored              | current directory        |
+| Argument                   | Description                                                                                                    | Default                  |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `-v` `--version`           | Version number to convert to, of the form `VERSION.ITERATION`. See [supported versions](supported_versions.md) | latest available version |
+| `-o` `--output`            | Output folder, where converted material bin files will be stored                                               | current directory        |
+| `-fi` `--format-iteration` | Format version iteration of the input materials. See [supported versions](supported_versions.md)               | automatically determined |
 
 Converts between `.material.bin` file formats. Note that it doesn't account for differences in shader logic and
 converted materials are not guaranteed to be functional. Do not rely on this command to support multiple
 versions if you are a shader developer, it is always better to directly compile different versions of the shader using
 vanilla materials from the appropriate game versions as merge source, rather than converting compiled materials after the fact.
 
+`--version` argument is specified as `VERSION.ITERATION`, for example `22.3` for output format version 22, iteration 3.
+If iteration is not provided, it assumes latest available iteration. If the whole argument is not specified, it assumes
+latest available version and iteration. See [supported versions](supported_versions.md) for detailed explanation of `material.bin` versioning.
+
 Example usage
 
 ```sh
-lazurite convert RenderChunk.material.bin folderWithMaterials/ -v 22 -o outputFolder/
+lazurite convert RenderChunk.material.bin folderWithMaterials/ -v 22.3 -fi 2 -o outputFolder/
 ```
 
 ## restore
 
 ```sh
-lazurite restore [MATERIALS ...] [--timeout SECONDS] [--max-workers WORKERS] [--no-processing] [--merge-stages] [--split-passes] [-o OUTPUT]
+lazurite restore [MATERIALS ...] [--timeout SECONDS] [--max-workers WORKERS] [--no-processing] [--merge-stages] [--split-passes] [-fi FORMAT_ITERATION] [-o OUTPUT]
 ```
 
-| Argument          | Description                                                            | Default           |
-| ----------------- | ---------------------------------------------------------------------- | ----------------- |
-| `-o` `--output`   | Output folder, where restored shaders will be stored                   | current directory |
-| `--max-workers`   | Maximum number of processes to use                                     | CPU cores         |
-| `--timeout`       | Maximum time allowed for slow search algorithm, in seconds             | 10                |
-| `--merge-stages`  | Generates shader stages in a single file                               |                   |
-| `--split-passes`  | Generates separate files for individual passes                         |                   |
-| `--no-processing` | Disable additional processing used for converting from GLSL to BGFX SC |                   |
+| Argument                   | Description                                                                                      | Default                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
+| `-o` `--output`            | Output folder, where restored shaders will be stored                                             | current directory        |
+| `--max-workers`            | Maximum number of processes to use                                                               | CPU cores                |
+| `--timeout`                | Maximum time allowed for slow search algorithm, in seconds                                       | 10                       |
+| `--merge-stages`           | Generates shader stages in a single file                                                         |                          |
+| `--split-passes`           | Generates separate files for individual passes                                                   |                          |
+| `--no-processing`          | Disable additional processing used for converting from GLSL to BGFX SC                           |                          |
+| `-fi` `--format-iteration` | Format version iteration of the input materials. See [supported versions](supported_versions.md) | automatically determined |
 
 !!!warning
 
@@ -243,7 +252,7 @@ instead of matrix element, in which case there is no need to change the index or
 Example usage
 
 ```sh
-lazurite restore RenderChunk.material.bin folderWithMaterials/
+lazurite restore RenderChunk.material.bin folderWithMaterials/ -fi 2
 ```
 
 This command will restore BGFX SC for `RenderChunk.material.bin` and for all materials from `folderWithMaterials/` and save them in the current working directory.
@@ -251,23 +260,24 @@ This command will restore BGFX SC for `RenderChunk.material.bin` and for all mat
 ## build
 
 ```sh
-lazurite build [PROJECTS ...] [--max-workers WORKERS] [--dxc DXC] [--shaderc SHADERC] [--dxc-args [ARGS ...]] [--shaderc-args [ARGS ...]] [-p [PROFILES ...]] [-d [DEFINES ...]] [-m [MATERIALS ...]] [-e [EXCLUDE ...]] [-o OUTPUT]
+lazurite build [PROJECTS ...] [--max-workers WORKERS] [--dxc DXC] [--shaderc SHADERC] [--dxc-args [ARGS ...]] [--shaderc-args [ARGS ...]] [-p [PROFILES ...]] [-d [DEFINES ...]] [-m [MATERIALS ...]] [-e [EXCLUDE ...]] [-fi FORMAT_ITERATION] [-o OUTPUT]
 ```
 
-| Argument            | Description                                                                                                                                       | Default                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `-o` `--output`     | Output folder, where compiled materials will be stored                                                                                            | project directory                                  |
-| `--max-workers`     | Maximum number of threads (compiler instances) to use                                                                                             | CPU cores times 5                                  |
-| `--dxc`             | DXC compiler command                                                                                                                              | Tries to execute `./dxc` first, then `dxc`         |
-| `--dxc-args`        | DXC arguments                                                                                                                                     |                                                    |
-| `--shaderc`         | SHADERC compiler command                                                                                                                          | Tries to execute `./shaderc` first, then `shaderc` |
-| `--shaderc-args`    | SHADERC arguments                                                                                                                                 |                                                    |
-| `-p` `--profile`    | List of profiles (e.g. `-p debug, windows, preview`)                                                                                              |                                                    |
-| `-d` `--defines`    | List of defines (e.g. `-d DEBUG, "SAMPLES 10"`)                                                                                                   |                                                    |
-| `-m` `--materials`  | List of glob file path patterns that will be compiled as materials when building a project (overwrites `include_patterns` and `exclude_patterns`) |                                                    |
-| `-e` `--exclude`    | List of glob file path patterns that will be excluded during project compilation (works with `--materials`, addtive with `exclude_patterns`)      |                                                    |
-| `--skip-validation` | Do not attempt to validate GLSL or ESSL shaders                                                                                                   |                                                    |
-| `--glslang`         | Glslang validator path                                                                                                                            | Tries to execute `./glslang` first, then `glslang` |
+| Argument                   | Description                                                                                                                                       | Default                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `-o` `--output`            | Output folder, where compiled materials will be stored                                                                                            | project directory                                  |
+| `--max-workers`            | Maximum number of threads (compiler instances) to use                                                                                             | CPU cores times 5                                  |
+| `--dxc`                    | DXC compiler command                                                                                                                              | Tries to execute `./dxc` first, then `dxc`         |
+| `--dxc-args`               | DXC arguments                                                                                                                                     |                                                    |
+| `--shaderc`                | SHADERC compiler command                                                                                                                          | Tries to execute `./shaderc` first, then `shaderc` |
+| `--shaderc-args`           | SHADERC arguments                                                                                                                                 |                                                    |
+| `-p` `--profile`           | List of profiles (e.g. `-p debug, windows, preview`)                                                                                              |                                                    |
+| `-d` `--defines`           | List of defines (e.g. `-d DEBUG, "SAMPLES 10"`)                                                                                                   |                                                    |
+| `-m` `--materials`         | List of glob file path patterns that will be compiled as materials when building a project (overwrites `include_patterns` and `exclude_patterns`) |                                                    |
+| `-e` `--exclude`           | List of glob file path patterns that will be excluded during project compilation (works with `--materials`, addtive with `exclude_patterns`)      |                                                    |
+| `--skip-validation`        | Do not attempt to validate GLSL or ESSL shaders                                                                                                   |                                                    |
+| `--glslang`                | Glslang validator path                                                                                                                            | Tries to execute `./glslang` first, then `glslang` |
+| `-fi` `--format-iteration` | Format version iteration of the input materials. See [supported versions](supported_versions.md)                                                  | automatically determined                           |
 
 Compiles all materials from input project paths into output directory (or into project folders, if `--output` is not specified).
 See [projects documentation](project.md) for more details.
@@ -275,7 +285,7 @@ See [projects documentation](project.md) for more details.
 Example usage
 
 ```sh
-lazurite build projects/pathTracer/ -p windows, android, preview -o output/
+lazurite build projects/pathTracer/ -p windows, android, preview -fi 2 -o output/
 ```
 
 This command will compile project in `projects/pathTracer/` folder, with `windows`, `android` and `preview` active profiles and
@@ -355,8 +365,12 @@ save the compiled materials in the `output/` folder
 ## info
 
 ```sh
-lazurite info [MATERIALS ...]
+lazurite info [MATERIALS ...] [-fi FORMAT_ITERATION]
 ```
+
+| Argument                   | Description                                                                                      | Default                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
+| `-fi` `--format-iteration` | Format version iteration of the input materials. See [supported versions](supported_versions.md) | automatically determined |
 
 Shows useful information about input material(s).
 
@@ -365,7 +379,7 @@ Example output:
 ```
 #### ActorBannerForwardPBR.material.bin ####
 Name: ActorBannerForwardPBR
-Format Version: 26
+Format Version: 26 (iteration: 2, auto-detected)
 Encryption: NONE
 Parent: ActorForwardPBR
 Total Shaders: 544
@@ -458,12 +472,13 @@ Uniform Overrides (1):
 ## serialize
 
 ```sh
-lazurite serialize [MATERIALS ...] [-o OUTPUT]
+lazurite serialize [MATERIALS ...] [-fi FORMAT_ITERATION] [-o OUTPUT]
 ```
 
-| Argument        | Description                                                          | Default           |
-| --------------- | -------------------------------------------------------------------- | ----------------- |
-| `-o` `--output` | Output folder, where generated `.material.json` files will be stored | current directory |
+| Argument                   | Description                                                                                      | Default                  |
+| -------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
+| `-o` `--output`            | Output folder, where generated `.material.json` files will be stored                             | current directory        |
+| `-fi` `--format-iteration` | Format version iteration of the input materials. See [supported versions](supported_versions.md) | automatically determined |
 
 Converts input material bin files into minimal json files, one file per material. Those files
 can be used as a merge source for [build](commands.md#build) command, when compiling a project.
@@ -476,7 +491,7 @@ makes this file format perfect for storing material merge source in version cont
 Example usage
 
 ```sh
-lazurite serialize RenderChunk.material.bin folderWithMaterials/ -o outputFolder/
+lazurite serialize RenderChunk.material.bin folderWithMaterials/ -fi 2 -o outputFolder/
 ```
 
 This command will generate json files for `RenderChunk.material.bin` and all materials from `folderWithMaterials/`
