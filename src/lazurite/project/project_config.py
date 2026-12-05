@@ -14,6 +14,7 @@ class ProjectConfig:
     include_patterns: list[str]
     exclude_patterns: list[str]
     include_search_paths: list[str]
+    format_version_iteration: int
 
     def __init__(self) -> None:
         self.macros = []
@@ -22,6 +23,7 @@ class ProjectConfig:
         self.include_patterns = ["*"]
         self.exclude_patterns = [".*", "_*"]
         self.include_search_paths = []
+        self.format_version_iteration = None
 
     def read_json_file(self, path: str, profiles: list[str]):
         if not os.path.isfile(path):
@@ -30,41 +32,44 @@ class ProjectConfig:
             json_data = pyjson5.load(f)
         project_folder = os.path.split(path)[0]
 
-        properties: list[tuple[list, str, Callable[[Any], list]]] = [
+        properties: list[tuple[str, Callable[[Any]], Callable[[Any]]]] = [
             (
-                self.macros,
                 "macros",
-                lambda p: [MacroDefine.from_string(x) for x in p],
+                self._set_macros,
+                self._update_macros,
             ),
             (
-                self.platforms,
                 "platforms",
-                lambda p: [ShaderPlatform[x] for x in p],
+                self._set_platforms,
+                self._update_platforms,
             ),
             (
-                self.merge_source,
                 "merge_source",
-                lambda p: p,
+                self._set_merge_source,
+                self._update_merge_source,
             ),
             (
-                self.include_patterns,
                 "include_patterns",
-                lambda p: p,
+                self._set_include_patterns,
+                self._update_include_patterns,
             ),
             (
-                self.exclude_patterns,
                 "exclude_patterns",
-                lambda p: p,
+                self._set_exclude_patterns,
+                self._update_exclude_patterns,
             ),
             (
-                self.include_search_paths,
                 "include_search_paths",
-                lambda p: [
-                    os.path.normpath(os.path.join(project_folder, x)) for x in p
-                ],
+                lambda p: self._set_include_search_paths(p, project_folder),
+                lambda p: self._update_include_search_paths(p, project_folder),
+            ),
+            (
+                "format_version_iteration",
+                self._set_format_version_iteration,
+                self._update_format_version_iteration,
             ),
         ]
-        updated_properties = {name: False for _, name, _ in properties}
+        updated_properties = {name: False for name, _, _ in properties}
 
         if "profiles" in json_data:
             json_profiles = json_data["profiles"]
@@ -72,28 +77,29 @@ class ProjectConfig:
                 if profile not in json_profiles:
                     print(f'Warning: profile "{profile}" was not found!')
                     continue
-                profile = json_profiles[profile]
+                profile: dict = json_profiles[profile]
 
-                for property, property_name, value_getter in properties:
+                self.format_version_iteration = profile.get(
+                    "format_version_iteration", self.format_version_iteration
+                )
+
+                for property_name, value_setter, value_updater in properties:
                     if property_name in profile:
-                        if not updated_properties[property_name]:
-                            property[:] = []
+                        if updated_properties[property_name]:
+                            value_updater(profile[property_name])
+                        else:
+                            value_setter(profile[property_name])
                             updated_properties[property_name] = True
-
-                        values = value_getter(profile[property_name])
-                        property.extend(
-                            (item for item in values if item not in property)
-                        )
 
         if "base_profile" in json_data:
             base_profile = json_data["base_profile"]
 
-            for property, property_name, value_getter in properties:
+            for property_name, value_setter, _ in properties:
                 if (
                     property_name in base_profile
                     and not updated_properties[property_name]
                 ):
-                    property[:] = value_getter(base_profile[property_name])
+                    value_setter(base_profile[property_name])
 
         new_merge_source = []
         for merge_path in self.merge_source:
@@ -117,3 +123,66 @@ class ProjectConfig:
             else:
                 print(f'Warning: merge path "{merge_path}" was not found')
         self.merge_source = new_merge_source
+
+    # Set and update methods for all properties
+    def _set_macros(self, value):
+        self.macros = [MacroDefine.from_string(x) for x in value]
+
+    def _update_macros(self, value):
+        values_to_add = [MacroDefine.from_string(x) for x in value]
+        self.macros.extend((item for item in values_to_add if item not in self.macros))
+
+    def _set_platforms(self, value):
+        self.platforms = [ShaderPlatform[x] for x in value]
+
+    def _update_platforms(self, value):
+        values_to_add = [ShaderPlatform[x] for x in value]
+        self.platforms.extend(
+            (item for item in values_to_add if item not in self.platforms)
+        )
+
+    def _set_merge_source(self, value):
+        self.merge_source = value
+
+    def _update_merge_source(self, value):
+        values_to_add = value
+        self.merge_source.extend(
+            (item for item in values_to_add if item not in self.merge_source)
+        )
+
+    def _set_include_patterns(self, value):
+        self.include_patterns = value
+
+    def _update_include_patterns(self, value):
+        values_to_add = value
+        self.include_patterns.extend(
+            (item for item in values_to_add if item not in self.include_patterns)
+        )
+
+    def _set_exclude_patterns(self, value):
+        self.exclude_patterns = value
+
+    def _update_exclude_patterns(self, value):
+        values_to_add = value
+        self.exclude_patterns.extend(
+            (item for item in values_to_add if item not in self.exclude_patterns)
+        )
+
+    def _set_include_search_paths(self, value, project_folder: str):
+        self.include_search_paths = [
+            os.path.normpath(os.path.join(project_folder, x)) for x in value
+        ]
+
+    def _update_include_search_paths(self, value, project_folder: str):
+        values_to_add = [
+            os.path.normpath(os.path.join(project_folder, x)) for x in value
+        ]
+        self.include_search_paths.extend(
+            (item for item in values_to_add if item not in self.include_search_paths)
+        )
+
+    def _set_format_version_iteration(self, value):
+        self.format_version_iteration = value
+
+    def _update_format_version_iteration(self, value):
+        self.format_version_iteration = value

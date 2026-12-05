@@ -104,8 +104,6 @@ class BgfxShader:
         return self
 
     def write(self, file: BytesIO, platform: ShaderPlatform, stage: ShaderStage):
-        bgfx_file = BytesIO()
-
         header = "FSH"
         version = 5
         if stage == ShaderStage.Vertex:
@@ -114,33 +112,31 @@ class BgfxShader:
             header = "CSH"
             version = 3
 
-        bgfx_file.write(header.encode())
-        util.write_ubyte(bgfx_file, version)
+        file.write(header.encode())
+        util.write_ubyte(file, version)
 
-        util.write_ulong(bgfx_file, self.hash)
+        util.write_ulong(file, self.hash)
 
-        util.write_ushort(bgfx_file, len(self.uniforms))
+        util.write_ushort(file, len(self.uniforms))
         for uniform in self.uniforms:
-            uniform.write(bgfx_file)
+            uniform.write(file)
 
         if platform == ShaderPlatform.Metal and stage == ShaderStage.Compute:
             for i in range(3):
-                util.write_ushort(bgfx_file, self.group_size[i])
+                util.write_ushort(file, self.group_size[i])
 
-        util.write_ulong(bgfx_file, len(self.shader_bytes))
-        bgfx_file.write(self.shader_bytes)
+        util.write_ulong(file, len(self.shader_bytes))
+        file.write(self.shader_bytes)
 
-        util.write_ubyte(bgfx_file, 0)  # Padding
+        util.write_ubyte(file, 0)  # Padding
 
         if self.size != -1:
-            util.write_ubyte(bgfx_file, len(self.attributes))
+            util.write_ubyte(file, len(self.attributes))
             for attribute in self.attributes:
-                util.write_ushort(bgfx_file, attribute)
+                util.write_ushort(file, attribute)
 
-            util.write_ushort(bgfx_file, self.size)
+            util.write_ushort(file, self.size)
 
-        bgfx_file.seek(0)
-        util.write_array(file, bgfx_file.read())
         return self
 
     def serialize_properties(self):

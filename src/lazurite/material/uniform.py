@@ -3,6 +3,7 @@ from enum import Enum
 from io import BytesIO
 
 from lazurite import util
+from .format_version import FormatVersion
 
 
 class UniformType(Enum):
@@ -25,7 +26,7 @@ class Uniform:
         self.count = 0
         self.default = []
 
-    def read(self, file: BytesIO, version: int):
+    def read(self, file: BytesIO, format: FormatVersion):
         self.name = util.read_string(file)
         self.type = UniformType(util.read_ushort(file))
 
@@ -54,7 +55,7 @@ class Uniform:
 
         return self
 
-    def write(self, file: BytesIO, version: int):
+    def write(self, file: BytesIO, format: FormatVersion):
         util.write_string(file, self.name)
         util.write_ushort(file, self.type.value)
 
@@ -75,7 +76,7 @@ class Uniform:
         obj["default"] = self.default
         return obj
 
-    def store(self, version: int, path: str = "."):
+    def store(self, format: FormatVersion, path: str = "."):
         with open(os.path.join(path, f"{self.name}.json"), "w") as f:
             json.dump(self.serialize_properties(), f, indent=4)
 

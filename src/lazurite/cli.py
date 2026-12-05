@@ -3,6 +3,7 @@ import time
 import os
 
 from concurrent.futures import ProcessPoolExecutor
+from io import BytesIO
 
 from lazurite import util
 import lazurite.project.project
@@ -62,7 +63,7 @@ def unpack(args):
         file_name: str = os.path.basename(file)
         print(file_name)
 
-        material = Material.load_bin_file(file)
+        material = Material.load_bin_file(file, args.format_iteration)
         if args.sort_flags:
             material.sort_variants()
 
@@ -97,7 +98,7 @@ def label(args):
         file_name: str = os.path.basename(file)
         print(file_name)
 
-        material = Material.load_bin_file(file)
+        material = Material.load_bin_file(file, args.format_iteration)
         material.label()
         with open(os.path.join(args.output, file_name), "wb") as f:
             material.write(f)
@@ -108,7 +109,7 @@ def clear(args):
         file_name: str = os.path.basename(file)
         print(file_name)
 
-        material = Material.load_bin_file(file)
+        material = Material.load_bin_file(file, args.format_iteration)
 
         for shader_pass in material.passes:
             for variant in shader_pass.variants:
@@ -124,7 +125,7 @@ def restore_single_material(args, file: str):
     file_name: str = os.path.basename(file)
     print(file_name)
     file_name = file_name.removesuffix(Material.EXTENSION)
-    material = Material.load_bin_file(file)
+    material = Material.load_bin_file(file, args.format_iteration)
 
     material.passes.sort(key=lambda x: x.name)
     material.sort_variants()
@@ -203,6 +204,7 @@ def build(args):
             args.max_workers or None,
             not args.skip_validation,
             args.glslang,
+            args.format_iteration,
         )
 
 
@@ -236,12 +238,24 @@ def _format_info(obj: list | dict, depth=0) -> str:
 def info(args):
     for file in list_packed_materials(args):
         file_name: str = os.path.basename(file)
-        material = Material.load_bin_file(file)
+        material = Material.load_bin_file(file, args.format_iteration)
 
         shader_count = 0
+        unique_bgfx_shaders = set()
         for shader_pass in material.passes:
             for variant in shader_pass.variants:
                 shader_count += len(variant.shaders)
+
+                for shader in variant.shaders:
+                    shader_bytes = BytesIO()
+                    shader.bgfx_shader.write(
+                        shader_bytes, shader.platform, shader.stage
+                    )
+                    shader_bytes.seek(0)
+
+                    unique_bgfx_shaders.add(shader_bytes.read())
+
+        unique_shader_count = len(unique_bgfx_shaders)
 
         material.buffers.sort(key=lambda x: x.register_slot)
         material.sort_variants()
@@ -274,10 +288,10 @@ def info(args):
 
         info = {
             "Name": material.name,
-            "Format Version": material.version,
+            "Format Version": f"{material.version} (iteration: {material.format_version_iteration}{', auto-detected' if args.format_iteration is None else ''})",
             "Encryption": material.encryption.name,
             "Parent": material.parent,
-            "Total Shaders": shader_count,
+            "Total Shaders": f"{shader_count} (unique: {unique_shader_count})",
             "Platforms": platforms,
             "Stages": stages,
             "Passes": passes_object,
@@ -332,7 +346,7 @@ def serialize(args):
         file_name: str = os.path.basename(file).removesuffix(Material.EXTENSION)
         print(file_name)
 
-        material = Material.load_bin_file(file)
+        material = Material.load_bin_file(file, args.format_iteration)
 
         material.buffers.sort(key=lambda x: x.name)
         material.uniforms.sort(key=lambda x: x.name)
@@ -347,8 +361,14 @@ def convert(args):
         file_name: str = os.path.basename(file)
         print(file_name)
 
-        material = Material.load_bin_file(file)
-        material.version = args.version
+        material = Material.load_bin_file(file, args.format_iteration)
+
+        version = args.version.split(".")
+        if len(version) == 1:
+            version.append(-1)
+
+        material.version = int(version[0])
+        material.format_version_iteration = int(version[1])
 
         with open(os.path.join(args.output, file_name), "wb") as f:
             material.write(f)
@@ -385,6 +405,13 @@ def main():
         type=int,
         default=0,
         help="Maximum numbers of cores or processes to use during restore or build commands",
+    )
+    group.add_argument(
+        "-fi",
+        "--format-iteration",
+        type=int,
+        default=None,
+        help="Input format version iteration",
     )
 
     # Unpack arguments.
@@ -490,9 +517,9 @@ def main():
     group.add_argument(
         "-v",
         "--version",
-        type=int,
-        default=Material.LATEST_VERSION,
-        help="Output material format version",
+        type=str,
+        default=str(Material.LATEST_VERSION),
+        help="Output material format version MAJOR.MINOR",
     )
 
     # Execute command.

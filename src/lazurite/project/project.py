@@ -30,6 +30,7 @@ def _merge_source_by_name(
     platforms: list[ShaderPlatform],
     merge_source: list[str],
     cache: dict[str, tuple[str, set[ShaderPlatform]]],
+    format_version_iteration: int = None,
 ):
     mat = None
     for platform in platforms:
@@ -41,7 +42,9 @@ def _merge_source_by_name(
                 if cache_name == name and platform in cache_platforms:
                     found_platform = True
                     if is_binary_file:
-                        temp_mat = Material.load_bin_file(path)
+                        temp_mat = Material.load_bin_file(
+                            path, format_version_iteration
+                        )
                     else:
                         temp_mat = Material.load_minimal_json(path)
                     if mat is None:
@@ -50,7 +53,7 @@ def _merge_source_by_name(
                         mat.merge_variants(temp_mat)
             else:
                 if is_binary_file:
-                    temp_mat = Material.load_bin_file(path)
+                    temp_mat = Material.load_bin_file(path, format_version_iteration)
                 else:
                     temp_mat = Material.load_minimal_json(path)
                 mat_platforms = temp_mat.get_platforms()
@@ -71,6 +74,7 @@ def _merge_source_by_path(
     platforms: list[ShaderPlatform],
     merge_source: list[str],
     cache: dict[str, tuple[str, set[ShaderPlatform]]],
+    format_version_iteration: int = None,
 ):
     mat = None
     for platform in platforms:
@@ -86,7 +90,9 @@ def _merge_source_by_path(
                     found_platform = True
 
                     if is_binary_file:
-                        temp_mat = Material.load_bin_file(path)
+                        temp_mat = Material.load_bin_file(
+                            path, format_version_iteration
+                        )
                     else:
                         temp_mat = Material.load_minimal_json(path)
 
@@ -96,7 +102,7 @@ def _merge_source_by_path(
                         mat.merge_variants(temp_mat)
             else:
                 if is_binary_file:
-                    temp_mat = Material.load_bin_file(path)
+                    temp_mat = Material.load_bin_file(path, format_version_iteration)
                 else:
                     temp_mat = Material.load_minimal_json(path)
 
@@ -118,6 +124,7 @@ def _merge_source_materials(
     platforms: list[ShaderPlatform],
     merge_source: list[str],
     material_cache: dict[str, tuple[str, set[ShaderPlatform]]],
+    format_version_iteration: int = None,
 ):
     name = mat_dir.name
     use_name = False
@@ -130,9 +137,13 @@ def _merge_source_materials(
             use_name = True
 
     if use_name:
-        return _merge_source_by_name(name, platforms, merge_source, material_cache)
+        return _merge_source_by_name(
+            name, platforms, merge_source, material_cache, format_version_iteration
+        )
     else:
-        return _merge_source_by_path(name, platforms, merge_source, material_cache)
+        return _merge_source_by_path(
+            name, platforms, merge_source, material_cache, format_version_iteration
+        )
 
 
 # TODO: add uniform array count macro
@@ -281,6 +292,7 @@ def compile(
     max_workers: int = None,
     validate: bool = True,
     glslang_path: str = None,
+    format_version_iteration: int = None,
 ):
     if not os.path.isdir(project_path):
         raise Exception(f'Failed to compile project: "{project_path}" is not a folder.')
@@ -309,6 +321,8 @@ def compile(
         proj_config.exclude_patterns.extend(
             (os.path.relpath(m, project_path) for m in exclude_material_patterns)
         )
+    if format_version_iteration is not None:
+        proj_config.format_version_iteration = format_version_iteration
 
     shaderc_compiler: ShadercCompiler | None = None
     dxc_compiler: DxcCompiler | None = None
@@ -348,7 +362,11 @@ def compile(
         # Load and merge vanilla target platform materials.
         material = (
             _merge_source_materials(
-                mat_dir, proj_config.platforms, proj_config.merge_source, material_cache
+                mat_dir,
+                proj_config.platforms,
+                proj_config.merge_source,
+                material_cache,
+                proj_config.format_version_iteration,
             )
             or Material()
         )
@@ -361,6 +379,7 @@ def compile(
                 set(ShaderPlatform),
                 proj_config.merge_source,
                 material_cache,
+                proj_config.format_version_iteration,
             )
 
             if temp_mat:

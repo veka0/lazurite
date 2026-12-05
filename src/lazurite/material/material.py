@@ -18,18 +18,31 @@ from .platform import ShaderPlatform
 from .stage import ShaderStage
 from .shader_pass.shader_input import ShaderInput
 from .encryption import EncryptionType
+from .format_version import FormatVersion
+
+MaterialVersion = int
+LatestIteration = int
 
 
 class Material:
     MAGIC = 168942106
-    EXTENSION = ".material.bin"
-    JSON_EXTENSION = ".material.json"
-    JSON_FORMAT_VERSION = 3
     COMPILED_MATERIAL_DEFINITION = "RenderDragon.CompiledMaterialDefinition"
     INITIAL_VERSION = 22
-    LATEST_VERSION = 26
+    LATEST_VERSION = 28
+    JSON_FORMAT_VERSION = 4
+    EXTENSION = ".material.bin"
+    JSON_EXTENSION = ".material.json"
+
+    FORMAT_VERSIONS: dict[MaterialVersion, LatestIteration] = {
+        22: 3,
+        23: 0,
+        25: 1,
+        26: 2,
+        28: 0,
+    }
 
     version: int
+    format_version_iteration: int
     name: str
     encryption: EncryptionType
     parent: str
@@ -43,6 +56,7 @@ class Material:
 
     def __init__(self):
         self.version = self.LATEST_VERSION
+        self.format_version_iteration = -1
         self.name = ""
         self.encryption = EncryptionType.NONE
         self.parent = ""
@@ -54,15 +68,56 @@ class Material:
         self._encryption_key = b""
         self._encryption_nonce = b""
 
-    def read(self, file: BytesIO):
+    def get_format_iteration_normalized(self):
+        iteration = self.format_version_iteration
+
+        if iteration < 0:
+            iteration = max(0, iteration + self.FORMAT_VERSIONS[self.version] + 1)
+
+        return iteration
+
+    def _get_format_version(self):
+        return FormatVersion(self.version, self.get_format_iteration_normalized())
+
+    def read(self, file: BytesIO, format_iteration: int | None = None):
         """
         Loads material definition from a binary file-like object.
+
+        `format_iteration` - which format sub-version to use.
+        `None` (default) means auto-detect, by trying every version starting from latest until one of them works.
+        Negative numbers count from the end of the versions, so `-1` means latest iteration.
         """
+
         self._validate_magic(file)
         self._validate_definition(file)
         self.version = util.read_ulonglong(file)
         self._validate_version()
-        self._decrypt_and_read(file)
+
+        max_iteration = self.FORMAT_VERSIONS[self.version]
+        if format_iteration is None:
+            iterations_to_check = list(range(max_iteration, -1, -1))
+        else:
+            iteration = format_iteration
+            if format_iteration < 0:
+                iteration += max_iteration + 1
+            iteration = max(0, min(max_iteration, iteration))
+            iterations_to_check = [iteration]
+
+        offset = file.tell()
+        first_exception = None
+
+        for iteration in iterations_to_check:
+            self.format_version_iteration = iteration
+            try:
+                self._decrypt_and_read(file)
+            except Exception as err:
+                if first_exception is None:
+                    first_exception = err
+                file.seek(offset)
+            else:
+                return
+
+        raise first_exception
 
     def _validate_magic(self, file: BytesIO):
         if self.MAGIC != util.read_ulonglong(file):
@@ -98,23 +153,30 @@ class Material:
         self._read_remaining(file)
 
     def _read_remaining(self, file: BytesIO):
+        format = self._get_format_version()
+
         self.name = util.read_string(file)
         self._read_parent(file)
-        self._read_items(file, Buffer, self.buffers, util.read_ubyte)
-        self._read_items(file, Uniform, self.uniforms, util.read_ushort)
-        if self.name != "Core/Builtins":
-            # Note: "Core/Builtins" material is missing this field.
-            # This is likely a bug and will be fixed in future game updates
+        self._read_items(file, Buffer, self.buffers, util.read_ubyte, format)
+        self._read_items(file, Uniform, self.uniforms, util.read_ushort, format)
+        self.uniform_overrides.clear()
+        if format.greater_or_equal(22, 3):
             self._read_uniform_overrides(file)
-        self._read_items(file, Pass, self.passes, util.read_ushort)
+        self._read_items(file, Pass, self.passes, util.read_ushort, format)
+
+        if format.greater_or_equal(28):
+            self._read_and_resolve_bgfx_shaders(file)
+
         self._validate_magic(file)
 
     def _read_parent(self, file: BytesIO):
         self.parent = util.read_string(file) if util.read_bool(file) else ""
 
-    def _read_items(self, file: BytesIO, item_type, item_list, read_count):
+    def _read_items(
+        self, file: BytesIO, item_type, item_list, read_count, format: FormatVersion
+    ):
         count = read_count(file)
-        item_list[:] = [item_type().read(file, self.version) for _ in range(count)]
+        item_list[:] = [item_type().read(file, format) for _ in range(count)]
 
     def _read_uniform_overrides(self, file: BytesIO):
         for _ in range(util.read_ushort(file)):
@@ -122,6 +184,15 @@ class Material:
             override_id = util.read_string(file)
 
             self.uniform_overrides[uniform_name] = override_id
+
+    def _read_and_resolve_bgfx_shaders(self, file: BytesIO):
+        bgfx_shaders = [util.read_array(file) for _ in range(util.read_ulong(file))]
+
+        for shader_pass in self.passes:
+            for variant in shader_pass.variants:
+                for shader in variant.shaders:
+                    shader_bytes = BytesIO(bgfx_shaders[shader._bgfx_shader_index])
+                    shader.bgfx_shader.read(shader_bytes, shader.platform, shader.stage)
 
     def write(self, file: BytesIO):
         """
@@ -154,32 +225,67 @@ class Material:
             self._write_remaining(file)
 
     def _write_remaining(self, file: BytesIO):
+        format = self._get_format_version()
+
         util.write_string(file, self.name)
 
         util.write_bool(file, bool(self.parent))
         if self.parent:
             util.write_string(file, self.parent)
 
-        self._write_items(file, self.buffers, util.write_ubyte)
-        self._write_items(file, self.uniforms, util.write_ushort)
+        self._write_items(file, self.buffers, util.write_ubyte, format)
+        self._write_items(file, self.uniforms, util.write_ushort, format)
 
-        if self.name != "Core/Builtins":
+        if format.greater_or_equal(22, 3):
             self._write_uniform_overrides(file)
 
-        self._write_items(file, self.passes, util.write_ushort)
+        if format.greater_or_equal(28):
+            bgfx_shaders = self._deduplicate_bgfx_shaders()
+
+        self._write_items(file, self.passes, util.write_ushort, format)
+
+        if format.greater_or_equal(28):
+            util.write_ulong(file, len(bgfx_shaders))
+            for shader in bgfx_shaders:
+                util.write_array(file, shader)
 
         util.write_ulonglong(file, self.MAGIC)
 
-    def _write_items(self, file: BytesIO, item_list: list, write_count):
+    def _write_items(
+        self, file: BytesIO, item_list: list, write_count, format: FormatVersion
+    ):
         write_count(file, len(item_list))
         for item in item_list:
-            item.write(file, self.version)
+            item.write(file, format)
 
     def _write_uniform_overrides(self, file: BytesIO):
         util.write_ushort(file, len(self.uniform_overrides))
         for uniform_name, override_id in self.uniform_overrides.items():
             util.write_string(file, uniform_name)
             util.write_string(file, override_id)
+
+    def _deduplicate_bgfx_shaders(self):
+        bgfx_shaders: list[bytes] = []
+
+        for shader_pass in self.passes:
+            for variant in shader_pass.variants:
+                for shader in variant.shaders:
+                    shader_bytes = BytesIO()
+                    shader.bgfx_shader.write(
+                        shader_bytes, shader.platform, shader.stage
+                    )
+                    shader_bytes.seek(0)
+                    shader_bytes = shader_bytes.read()
+
+                    try:
+                        index = bgfx_shaders.index(shader_bytes)
+                    except ValueError:
+                        index = len(bgfx_shaders)
+                        bgfx_shaders.append(shader_bytes)
+
+                    shader._bgfx_shader_index = index
+
+        return bgfx_shaders
 
     def _get_truncated_nonce(self):
         return self._encryption_nonce[:12]
@@ -190,6 +296,7 @@ class Material:
         """
         return {
             "version": self.version,
+            "format_version_iteration": self.get_format_iteration_normalized(),
             "name": self.name,
             "parent": self.parent,
             "buffers": [buffer.name for buffer in self.buffers],
@@ -204,11 +311,12 @@ class Material:
         """
         material_dir = os.path.join(path, name)
         os.makedirs(material_dir)
+        format = self._get_format_version()
 
         self._store_json(material_dir)
-        self._store_items(material_dir, "buffers", self.buffers)
-        self._store_items(material_dir, "uniforms", self.uniforms)
-        self._store_items(material_dir, "passes", self.passes, skip_shaders)
+        self._store_items(material_dir, "buffers", self.buffers, format)
+        self._store_items(material_dir, "uniforms", self.uniforms, format)
+        self._store_items(material_dir, "passes", self.passes, format, skip_shaders)
 
     def _store_json(self, material_dir):
         json_path = os.path.join(material_dir, "material.json")
@@ -216,7 +324,12 @@ class Material:
             json.dump(self.serialize_properties(), f, indent=4)
 
     def _store_items(
-        self, material_dir: str, subfolder: str, item_list: list, skip_shaders=False
+        self,
+        material_dir: str,
+        subfolder: str,
+        item_list: list,
+        format: FormatVersion,
+        skip_shaders=False,
     ):
         if item_list:
             subfolder_dir = os.path.join(material_dir, subfolder)
@@ -224,7 +337,7 @@ class Material:
 
             args = [True] if skip_shaders else []
             for item in item_list:
-                item.store(self.version, subfolder_dir, *args)
+                item.store(format, subfolder_dir, *args)
 
     def serialize_minimal(self):
         """
@@ -247,9 +360,12 @@ class Material:
             key=lambda x: f"{x.name}_{x.semantic.index}_{x.semantic.sub_index}"
         )
 
+        format = self._get_format_version()
+
         json = [
             self.JSON_FORMAT_VERSION,
             self.version,
+            self.get_format_iteration_normalized(),
             self.name,
             self.parent,
             flag_defs,
@@ -258,7 +374,7 @@ class Material:
             [uniform.serialize_minimal() for uniform in self.uniforms],
             self.uniform_overrides,
             [
-                render_pass.serialize_minimal(flag_defs, input_defs, self.version)
+                render_pass.serialize_minimal(flag_defs, input_defs, format)
                 for render_pass in self.passes
             ],
         ]
@@ -274,16 +390,19 @@ class Material:
                 "Unsupported material.json format version: {format_version}! Re-generate material.json files using current Lazurite version"
             )
         self.version = obj[1]
-        self.name = obj[2]
-        self.parent = obj[3]
-        flag_defs = obj[4]
-        input_defs = [ShaderInput().load_minimal(i) for i in obj[5]]
+        self.format_version_iteration = obj[2]
+        self.name = obj[3]
+        self.parent = obj[4]
+        flag_defs = obj[5]
+        input_defs = [ShaderInput().load_minimal(i) for i in obj[6]]
 
-        self.buffers = [Buffer().load_minimal(i) for i in obj[6]]
-        self.uniforms = [Uniform().load_minimal(i) for i in obj[7]]
-        self.uniform_overrides = obj[8]
+        format = self._get_format_version()
+
+        self.buffers = [Buffer().load_minimal(i) for i in obj[7]]
+        self.uniforms = [Uniform().load_minimal(i) for i in obj[8]]
+        self.uniform_overrides = obj[9]
         self.passes = [
-            Pass().load_minimal(i, flag_defs, input_defs, self.version) for i in obj[9]
+            Pass().load_minimal(i, flag_defs, input_defs, format) for i in obj[10]
         ]
 
     def store_minimal(self, name: str, path: str = "."):
@@ -314,14 +433,18 @@ class Material:
             )
 
     @classmethod
-    def load_bin_file(cls, path: str):
+    def load_bin_file(cls, path: str, format_iteration: int | None = None):
         """
         Creates a material definition from binary file at specified path.
+
+        `format_iteration` - which format sub-version to use.
+        `None` (default) means auto-detect, by trying every version starting from latest until one of them works.
+        Negative numbers count from the end of the versions, so `-1` means latest iteration.
         """
         if os.path.isfile(path):
             material = cls()
             with open(path, "rb") as f:
-                material.read(f)
+                material.read(f, format_iteration)
             return material
         else:
             raise Exception(f'Failed to load material at "{path}", it\'s not a file')
@@ -338,6 +461,9 @@ class Material:
         self.version = material_json.get("version", self.version)
         self._validate_version()
 
+        self.format_version_iteration = material_json.get(
+            "format_version_iteration", self.format_version_iteration
+        )
         self.name = material_json.get("name", self.name)
         self.parent = material_json.get("parent", self.parent)
 

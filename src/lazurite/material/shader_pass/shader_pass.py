@@ -8,6 +8,7 @@ from ..stage import ShaderStage
 from .blend_mode import BlendMode
 from .supported_platforms import SupportedPlatforms
 from .shader_input import ShaderInput
+from ..format_version import FormatVersion
 
 
 class Pass:
@@ -28,10 +29,10 @@ class Pass:
         self.output_binding_signature = 0
         self.variants = []
 
-    def read(self, file: BytesIO, version: int):
+    def read(self, file: BytesIO, format: FormatVersion):
         self.name = util.read_string(file)
         self.supported_platforms = SupportedPlatforms().parse_bit_string(
-            util.read_string(file), version
+            util.read_string(file), format
         )
         self.fallback_pass = util.read_string(
             file
@@ -41,7 +42,7 @@ class Pass:
             self.default_blend_mode = BlendMode[util.read_ushort(file)]
 
         self.flag_domain = {}
-        if version >= 26:
+        if format.greater_or_equal(26):
             for _ in range(util.read_ushort(file)):
                 key = util.read_string(file)
                 values = [util.read_string(file) for _ in range(util.read_ushort(file))]
@@ -53,25 +54,25 @@ class Pass:
                 key = util.read_string(file)
                 self.flag_domain[key] = [util.read_string(file)]
 
-        if version >= 23:
+        if format.greater_or_equal(23):
             self.output_binding_signature = util.read_ulong(file)
 
         self.variants = [
-            Variant().read(file, version) for _ in range(util.read_ushort(file))
+            Variant().read(file, format) for _ in range(util.read_ushort(file))
         ]
 
         return self
 
-    def write(self, file: BytesIO, version: int):
+    def write(self, file: BytesIO, format: FormatVersion):
         util.write_string(file, self.name)
-        util.write_string(file, self.supported_platforms.get_bit_string(version))
+        util.write_string(file, self.supported_platforms.get_bit_string(format))
         util.write_string(file, self.fallback_pass)
 
         util.write_bool(file, self.default_blend_mode != BlendMode.Unspecified)
         if self.default_blend_mode != BlendMode.Unspecified:
             util.write_ushort(file, self.default_blend_mode.value)
 
-        if version >= 26:
+        if format.greater_or_equal(26):
             util.write_ushort(file, len(self.flag_domain))
             for key, values in self.flag_domain.items():
                 util.write_string(file, key)
@@ -84,18 +85,18 @@ class Pass:
                 util.write_string(file, key)
                 util.write_string(file, self.flag_domain[key][0])
 
-        if version >= 23:
+        if format.greater_or_equal(23):
             util.write_ulong(file, self.output_binding_signature)
 
         util.write_ushort(file, len(self.variants))
         for variant in self.variants:
-            variant.write(file, version)
+            variant.write(file, format)
         return self
 
-    def serialize_properties(self, version: int):
+    def serialize_properties(self, format: FormatVersion):
         obj = {}
         obj["name"] = self.name
-        obj["supported_platforms"] = self.supported_platforms.serialize(version)
+        obj["supported_platforms"] = self.supported_platforms.serialize(format)
         obj["fallback_pass"] = self.fallback_pass
         obj["default_blend_mode"] = (
             self.default_blend_mode.name
@@ -116,11 +117,11 @@ class Pass:
         self,
         flag_definitions: dict[str, list[str]],
         input_definitions: list[ShaderInput],
-        version: int,
+        format: FormatVersion,
     ):
         obj = [
             self.name,
-            self.supported_platforms.get_bit_string(version),
+            self.supported_platforms.get_bit_string(format),
             self.fallback_pass,
             (
                 self.default_blend_mode.value
@@ -145,11 +146,11 @@ class Pass:
         object: dict,
         flag_definitions: dict[str, list[str]],
         input_definitions: list[ShaderInput],
-        version: int,
+        format: FormatVersion,
     ):
         self.name = object[0]
         self.supported_platforms = SupportedPlatforms().parse_bit_string(
-            object[1], version
+            object[1], format
         )
         self.fallback_pass = object[2]
         mode = object[3]
@@ -164,11 +165,11 @@ class Pass:
         ]
         return self
 
-    def store(self, version: int, path: str = ".", skip_shaders=False):
+    def store(self, format: FormatVersion, path: str = ".", skip_shaders=False):
         pass_dir = os.path.join(path, self.name)
 
         with open(os.path.join(path, f"{self.name}.json"), "w") as f:
-            json.dump(self.serialize_properties(version), f, indent=4)
+            json.dump(self.serialize_properties(format), f, indent=4)
 
         if skip_shaders:
             return self

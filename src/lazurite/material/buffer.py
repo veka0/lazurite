@@ -4,6 +4,7 @@ from enum import Enum
 
 from lazurite import util
 from .precision import Precision
+from .format_version import FormatVersion
 
 
 class TextureFilter(Enum):
@@ -114,7 +115,7 @@ class Buffer:
         self.texture_path = ""
         self.custom_type_info = None
 
-    def read(self, file: BytesIO, version: int):
+    def read(self, file: BytesIO, format: FormatVersion):
         self.name = util.read_string(file)
         self.register_slot = util.read_ushort(file)
         self.access = BufferAccess(util.read_ubyte(file))  # 1 2 3
@@ -126,10 +127,10 @@ class Buffer:
         self.slot_count = util.read_ulong(file)
         self.binding_slot = util.read_ubyte(file)
 
-        if version >= 26:
+        if format.greater_or_equal(26, 1):
             self.unknown = util.read_ulong(file)
 
-        if util.read_bool(file):
+        if format.greater_or_equal(22, 1) and util.read_bool(file):
             self.sampler_state = SamplerState(util.read_ubyte(file))
 
         if util.read_bool(file):
@@ -147,7 +148,7 @@ class Buffer:
 
         return self
 
-    def write(self, file: BytesIO, version: int):
+    def write(self, file: BytesIO, format: FormatVersion):
         util.write_string(file, self.name)
         util.write_ushort(file, self.register_slot)
         util.write_ubyte(file, self.access.value)
@@ -158,12 +159,13 @@ class Buffer:
         util.write_ulong(file, self.slot_count)
         util.write_ubyte(file, self.binding_slot)
 
-        if version >= 26:
+        if format.greater_or_equal(26, 1):
             util.write_ulong(file, self.unknown)
 
-        util.write_bool(file, self.sampler_state is not None)
-        if self.sampler_state is not None:
-            util.write_ubyte(file, self.sampler_state.get_value())
+        if format.greater_or_equal(22, 1):
+            util.write_bool(file, self.sampler_state is not None)
+            if self.sampler_state is not None:
+                util.write_ubyte(file, self.sampler_state.get_value())
 
         util.write_bool(file, self.default_texture != "")
         if self.default_texture != "":
@@ -207,7 +209,7 @@ class Buffer:
 
         return obj
 
-    def store(self, version: int, path: str = "."):
+    def store(self, format: FormatVersion, path: str = "."):
         with open(os.path.join(path, f"{self.name}.json"), "w") as f:
             json.dump(self.serialize_properties(), f, indent=4)
 

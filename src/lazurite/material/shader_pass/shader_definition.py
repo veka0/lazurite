@@ -5,6 +5,7 @@ from ..platform import ShaderPlatform
 from ..stage import ShaderStage
 from .bgfx_shader import BgfxShader
 from .shader_input import ShaderInput
+from ..format_version import FormatVersion
 import copy
 
 
@@ -15,6 +16,8 @@ class ShaderDefinition:
     hash: int
     bgfx_shader: BgfxShader
 
+    _bgfx_shader_index: int
+
     def __init__(self) -> None:
         self.stage = ShaderStage.Unknown
         self.platform = ShaderPlatform.Unknown
@@ -22,41 +25,60 @@ class ShaderDefinition:
         self.hash = 0
         self.bgfx_shader = BgfxShader()
 
-    def read(self, file: BytesIO, version: int):
-        self.stage = ShaderStage[util.read_string(file)]
-        self.platform = ShaderPlatform[util.read_string(file)]
+        self._bgfx_shader_index = None
 
-        stage_index = util.read_ubyte(file)
-        if self.stage.value != stage_index:
-            raise Exception(
-                f'Stage name "{self.stage.name}" and index "{stage_index}" do not match! Index "{self.stage.value}" was expected.'
-            )
+    def read(self, file: BytesIO, format: FormatVersion):
+        if format.greater_or_equal(28):
+            self.stage = ShaderStage(util.read_ubyte(file))
+            self.platform = ShaderPlatform.from_value(util.read_ubyte(file), format)
+        else:
+            self.stage = ShaderStage[util.read_string(file)]
+            self.platform = ShaderPlatform[util.read_string(file)]
 
-        platform_index = util.read_ubyte(file)
-        if self.platform.get_value(version) != platform_index:
-            raise Exception(
-                f'Platform name "{self.platform.name}" and index "{platform_index}" do not match! Index "{self.platform.get_value(version)}" was expected.'
-            )
+            stage_index = util.read_ubyte(file)
+            if self.stage.value != stage_index:
+                raise Exception(
+                    f'Stage name "{self.stage.name}" and index "{stage_index}" do not match! Index "{self.stage.value}" was expected.'
+                )
+
+            platform_index = util.read_ubyte(file)
+            if self.platform.get_value(format) != platform_index:
+                raise Exception(
+                    f'Platform name "{self.platform.name}" and index "{platform_index}" do not match! Index "{self.platform.get_value(format)}" was expected.'
+                )
 
         self.inputs = [ShaderInput().read(file) for _ in range(util.read_ushort(file))]
         self.hash = util.read_ulonglong(file)
-        bgfx_shader_bytes = BytesIO(util.read_array(file))
-        self.bgfx_shader.read(bgfx_shader_bytes, self.platform, self.stage)
+
+        if format.greater_or_equal(28):
+            self._bgfx_shader_index = util.read_ulong(file)
+        else:
+            bgfx_shader_bytes = BytesIO(util.read_array(file))
+            self.bgfx_shader.read(bgfx_shader_bytes, self.platform, self.stage)
 
         return self
 
-    def write(self, file: BytesIO, version: int):
-        util.write_string(file, self.stage.name)
-        util.write_string(file, self.platform.get_name(version))
+    def write(self, file: BytesIO, format: FormatVersion):
+        if not format.greater_or_equal(28):
+            util.write_string(file, self.stage.name)
+            util.write_string(file, self.platform.get_name(format))
+
         util.write_ubyte(file, self.stage.value)
-        util.write_ubyte(file, self.platform.get_value(version))
+        util.write_ubyte(file, self.platform.get_value(format))
 
         util.write_ushort(file, len(self.inputs))
         for inp in self.inputs:
             inp.write(file)
 
         util.write_ulonglong(file, self.hash)
-        self.bgfx_shader.write(file, self.platform, self.stage)
+
+        if format.greater_or_equal(28):
+            util.write_ulong(file, self._bgfx_shader_index)
+        else:
+            bgfx_shader = BytesIO()
+            self.bgfx_shader.write(bgfx_shader, self.platform, self.stage)
+            bgfx_shader.seek(0)
+            util.write_array(file, bgfx_shader.read())
 
         return self
 

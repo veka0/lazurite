@@ -7,6 +7,7 @@ from ..platform import ShaderPlatform
 from ..stage import ShaderStage
 from .bgfx_shader import BgfxShader
 from .shader_input import ShaderInput
+from ..format_version import FormatVersion
 
 
 class Variant:
@@ -19,7 +20,7 @@ class Variant:
         self.flags = {}
         self.shaders = []
 
-    def read(self, file: BytesIO, version: int):
+    def read(self, file: BytesIO, format: FormatVersion):
         self.is_supported = util.read_bool(file)
         flag_count = util.read_ushort(file)
         shader_count = util.read_ushort(file)
@@ -30,12 +31,12 @@ class Variant:
             self.flags[key] = util.read_string(file)
 
         self.shaders = [
-            ShaderDefinition().read(file, version) for _ in range(shader_count)
+            ShaderDefinition().read(file, format) for _ in range(shader_count)
         ]
 
         return self
 
-    def write(self, file: BytesIO, version: int):
+    def write(self, file: BytesIO, format: FormatVersion):
         util.write_bool(file, self.is_supported)
         util.write_ushort(file, len(self.flags))
         util.write_ushort(file, len(self.shaders))
@@ -45,7 +46,7 @@ class Variant:
             util.write_string(file, self.flags[key])
 
         for shader in self.shaders:
-            shader.write(file, version)
+            shader.write(file, format)
 
         return self
 
