@@ -208,6 +208,7 @@ def get_output_binding_signature(
     get_output_binding_signature(['Color1']) # -> 1444265990
     get_output_binding_signature(['Color0', 'Color1']) # -> 102126840
     get_output_binding_signature(['Color0', 'Color1', 'Color2']) # -> 3853911848
+    get_output_binding_signature(['Color0', 'Color1', 'Color2', 'Color3']) # -> 846098677
     ```
     """
     hashes = [hash_fnv1_64(x) for x in named_fragment_outputs]
@@ -232,7 +233,7 @@ def _reconstruct_fragment_outputs(
     INDICES_TO_CHECK = 8
     MAX_FRAGMENT_OUTPUTS = 4  # How many outputs to check
 
-    for binding_count in range(1, MAX_FRAGMENT_OUTPUTS):
+    for binding_count in range(1, MAX_FRAGMENT_OUTPUTS + 1):
         for i in range(INDICES_TO_CHECK**binding_count):
             data = b""
 
@@ -272,6 +273,7 @@ def reconstruct_fragment_outputs(
     reconstruct_fragment_outputs(1444265990) # -> ['Color1']
     reconstruct_fragment_outputs(102126840) # -> ['Color0', 'Color1']
     reconstruct_fragment_outputs(3853911848) # -> ['Color2', 'Color0', 'Color1']
+    reconstruct_fragment_outputs(846098677) # -> ['Color2', 'Color3', 'Color0', 'Color1']
     reconstruct_fragment_outputs(12345) # -> None
     ```
     """
